@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simon Says</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body {
+  font-family: system-ui, sans-serif;
+  background:  #e8edf4;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+#topbar {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  align-items: center;
+  margin-bottom: 1.25rem;
+}
+#best-box { display: flex; flex-direction: column; gap: 2px; }
+#best-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.07em; }
+#best-val { font-size: 22px; font-weight: 500; color: #1a1a1a; line-height: 1; }
+#round-box { text-align: center; }
+#round-label { font-size: 11px; color: #888; text-transform: uppercase; letter-spacing: 0.07em; margin-bottom: 2px; }
+#round-val { font-size: 32px; font-weight: 500; color: #1a1a1a; line-height: 1; }
+#status {
+  text-align: center;
+  font-size: 13px;
+  color: #888;
+  margin-bottom: 1rem;
+  min-height: 18px;
+}
+#wrap {
+  width: 100%;
+  max-width: 460px;
+  background: rgba(255,255,255,0.55);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-radius: 16px;
+  padding: 1.5rem;
+  border: 1px solid rgba(255,255,255,0.7);
+}
+#grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+.cell {
+  aspect-ratio: 1;
+  border-radius: 8px;
+  cursor: pointer;
+  background: #EFF3F8;
+  border: 1.5px solid #D8E2EE;
+  transition: background 0.08s, border-color 0.08s, transform 0.06s;
+}
+.cell:hover { background: #E4ECF5; }
+.cell.lit {
+  background: #5BA4E5;
+  border-color: #3A86D4;
+  transform: scale(0.93);
+}
+.cell.player-click {
+  background: #3A86D4;
+  border-color: #1C6BBF;
+  transform: scale(0.91);
+  transition: none;
+}
+.cell.wrong {
+  animation: shake 0.35s;
+  background: #f09595;
+  border-color: #E24B4A;
+}
+@keyframes shake {
+  0%,100%{transform:translateX(0)} 20%{transform:translateX(-6px)} 60%{transform:translateX(6px)}
+}
+button {
+  display: block;
+  margin: 1.25rem auto 0;
+  font-size: 14px;
+  padding: 9px 28px;
+  border-radius: 8px;
+  border: 1px solid #bbb;
+  background: white;
+  cursor: pointer;
+  font-family: inherit;
+}
+button:hover { background: #f0f0f0; }
+#overlay {
+  display: none;
+  flex-direction: column;
+  align-items: center;
+  padding: 2rem 1rem;
+  gap: 8px;
+}
+#overlay h2 { font-size: 20px; font-weight: 500; color: #1a1a1a; }
+#overlay p { font-size: 14px; color: #888; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="topbar">
+    <div id="best-box">
+      <div id="best-label">Recorde</div>
+      <div id="best-val">0</div>
+    </div>
+    <div id="round-box">
+      <div id="round-label">Round</div>
+      <div id="round-val">—</div>
+    </div>
+    <div></div>
+  </div>
+
+  <div id="status">Pressione iniciar para jogar</div>
+  <div id="grid"></div>
+
+  <div id="overlay">
+    <h2 id="ov-title"></h2>
+    <p id="ov-sub"></p>
+    <button onclick="startGame()">Jogar novamente</button>
+  </div>
+  <button id="main-btn" onclick="startGame()">Iniciar</button>
+</div>
+
+<script>
+const grid = document.getElementById('grid');
+let sequence = [], playerSeq = [], level = 0, best = 0, accepting = false, cells = [];
+
+function buildGrid() {
+  grid.innerHTML = '';
+  cells = [];
+  for (let i = 0; i < 16; i++) {
+    const c = document.createElement('div');
+    c.className = 'cell';
+    c.addEventListener('click', () => onCellClick(i));
+    grid.appendChild(c);
+    cells.push(c);
+  }
+}
+
+function setStatus(txt) { document.getElementById('status').textContent = txt; }
+
+function litCell(idx, duration) {
+  return new Promise(res => {
+    cells[idx].classList.add('lit');
+    setTimeout(() => { cells[idx].classList.remove('lit'); res(); }, duration);
+  });
+}
+
+function flashPlayerCell(idx) {
+  return new Promise(res => {
+    cells[idx].classList.add('player-click');
+    setTimeout(() => { cells[idx].classList.remove('player-click'); res(); }, 100);
+  });
+}
+
+async function playSequence() {
+  accepting = false;
+  setStatus('Observe a sequência...');
+  const litDur = Math.max(100, 460 - (level - 1) * 22);
+  const gap    = Math.max(30,  160 - (level - 1) * 7);
+
+  for (let i = 0; i < sequence.length; i++) {
+    const idx = sequence[i];
+    const prevIdx = i > 0 ? sequence[i - 1] : -1;
+
+    if (idx === prevIdx) {
+      await new Promise(r => setTimeout(r, gap + 60));
+    }
+
+    await litCell(idx, litDur);
+    await new Promise(r => setTimeout(r, gap));
+  }
+
+  accepting = true;
+  setStatus('Sua vez! (0 / ' + sequence.length + ')');
+}
+
+function startGame() {
+  document.getElementById('overlay').style.display = 'none';
+  document.getElementById('main-btn').style.display = 'none';
+  sequence = []; playerSeq = []; level = 0;
+  document.getElementById('round-val').textContent = '—';
+  buildGrid();
+  nextRound();
+}
+
+function nextRound() {
+  playerSeq = [];
+  level++;
+  sequence.push(Math.floor(Math.random() * 16));
+  document.getElementById('round-val').textContent = level;
+  setTimeout(playSequence, 500);
+}
+
+async function onCellClick(idx) {
+  if (!accepting) return;
+  await flashPlayerCell(idx);
+  playerSeq.push(idx);
+  const pos = playerSeq.length - 1;
+
+  if (playerSeq[pos] !== sequence[pos]) {
+    accepting = false;
+    cells[idx].classList.add('wrong');
+    setTimeout(() => cells[idx].classList.remove('wrong'), 400);
+    setStatus('Errou!');
+    const reached = level - 1;
+    if (reached > best) { best = reached; document.getElementById('best-val').textContent = best; }
+    setTimeout(showGameOver, 700);
+    return;
+  }
+
+  setStatus('Sua vez! (' + playerSeq.length + ' / ' + sequence.length + ')');
+
+  if (playerSeq.length === sequence.length) {
+    accepting = false;
+    setStatus('Correto!');
+    setTimeout(nextRound, 750);
+  }
+}
+
+function showGameOver() {
+  const ov = document.getElementById('overlay');
+  const reached = level - 1;
+  document.getElementById('ov-title').textContent = reached === 0 ? 'Errou logo de cara!' : 'Chegou ao round ' + reached;
+  document.getElementById('ov-sub').textContent = 'Recorde atual: ' + best;
+  ov.style.display = 'flex';
+  grid.innerHTML = '';
+  cells = [];
+}
+
+buildGrid();
+</script>
+</body>
+</html>
